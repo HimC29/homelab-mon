@@ -12,9 +12,13 @@ from collector import (
 )
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from rate_limit import RateLimitMiddleware
 
 app = FastAPI(title="homelab-mon")
 
+
+# add before CORS so 429 responses still get CORS headers
+app.add_middleware(RateLimitMiddleware, limit=60, window=60)
 
 app.add_middleware(
     CORSMiddleware,

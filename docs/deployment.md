@@ -13,7 +13,7 @@ Browser -> Cloudflare (HTTPS) -> cloudflared tunnel -> Uvicorn (127.0.0.1:8001) 
 - **App server:** Uvicorn, single process, bound to localhost only
 - **Public access:** Cloudflare Tunnel (no port forwarding, home IP stays hidden)
 - **Routes:** `/api/info` (static data, fetched once) and `/api/stats` (live data, polled every few seconds); `/` is reserved for the web frontend and returns 404 until it is built
-- **Exposure:** public for now — no authentication or rate limiting yet
+- **Exposure:** public — no authentication yet; `/api/*` is limited to 60 requests/min per client IP (in-memory, resets on restart)
 
 ## 1. Prerequisites
 
@@ -56,6 +56,8 @@ curl -s http://127.0.0.1:8001/api/stats
 Stop the test server with `Ctrl+C`.
 
 There is no `.env` or configuration file to create yet: no database, no secrets, and CORS is `GET`-only. `/` returns 404 until the frontend exists.
+
+Rate limiting is configured in `backend/rate_limit.py` (`DEFAULT_LIMIT = 60` requests per `DEFAULT_WINDOW = 60` seconds per client IP, applied to `/api/*`). The state is in memory, so limits reset whenever the service restarts.
 
 ## 3. systemd service for the app
 
@@ -136,7 +138,7 @@ sudo systemctl enable --now cloudflared
 systemctl status cloudflared --no-pager
 ```
 
-The hostname is currently public: anyone can reach `/api/info` and `/api/stats` (they expose system details, and each `/api/stats` call samples the CPU for ~100 ms). Rate limiting, caching, and/or Cloudflare Access are planned follow-ups.
+The hostname is public: anyone can reach `/api/info` and `/api/stats` (they expose system details, and each `/api/stats` call samples the CPU for ~100 ms). The app enforces a per-IP limit of 60 requests/min on `/api/*`; caching and/or Cloudflare Access / WAF rules are still possible follow-ups.
 
 ## 5. Updating
 
@@ -169,6 +171,7 @@ curl -s http://127.0.0.1:8001/api/stats
 | Tunnel returns 502                        | App not running or not listening on `127.0.0.1:8001`                         |
 | Local `curl` fails                        | App not running, wrong port, or missing `.venv` (run `uv sync --frozen --no-dev`) |
 | `404 Not Found` at `/`                    | Expected — frontend not built yet; test `/api/info` instead                  |
+| `429 Too Many Requests` on `/api/*`       | Client IP exceeded 60 requests/min; wait `Retry-After` or raise the constants in `backend/rate_limit.py` |
 | App won't start after reboot              | Check `journalctl -u homelab-mon` and `systemctl status homelab-mon`         |
 | `/api/stats` feels slow or spikes CPU     | Each call samples CPU for 100 ms; reduce poll rate or add caching            |
 | Temperature list is empty                 | Host has no readable sensors (expected on many machines/VMs)                 |
