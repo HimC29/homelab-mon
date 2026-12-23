@@ -72,7 +72,6 @@ at `/` from the built frontend.
 | `backend/ttl_cache.py`   | In-memory TTL cache used by the endpoints                 |
 | `backend/pyproject.toml` | uv project settings, dependencies, and dev tools (`ruff`) |
 | `web/`                   | React dashboard (Vite + Tailwind CSS v4)                  |
-| `cli/`                   | Future CLI (empty for now)                                |
 | `docs/`                  | `deployment.md` guide                                     |
 
 ## Run locally
@@ -140,13 +139,20 @@ systemd and tunnel setup.
 
 ## Changelog
 
-### Unreleased
+### v1.0.0
 
+First release with the web dashboard.
+
+- React dashboard served at `/` from the same origin as the API, with live
+  stats, storage bars, sensor readings, and hand-rolled SVG sparklines with
+  hover and keyboard readouts
 - Background sampler and `GET /api/history` for the last hour of compact
   2-second history points; `/api/stats` now serves the sampler's latest
   snapshot
-- React dashboard served at `/` with live stats, storage bars, sensor
-  readings, and hoverable SVG sparklines backed by `/api/history`
+- FastAPI serves the built frontend (`web/dist`) at `/` alongside the API
+- Polling pauses while the browser tab is hidden and catches up on return
+- `GET /api/info`, `GET /api/stats`, and `GET /api/history` share the 1-second
+  response cache and per-IP rate limit
 
 ### v0.1.0
 
