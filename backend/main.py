@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
 from collector import (
     get_capacity_info,
     get_cpu_info,
@@ -12,23 +15,9 @@ from collector import (
 )
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from history import SAMPLE_INTERVAL, StatsHistory
 from rate_limit import RateLimitMiddleware
 from ttl_cache import TTLCache
-
-app = FastAPI(title="homelab-mon")
-
-cache = TTLCache(ttl=1)
-
-
-# add before CORS so 429 responses still get CORS headers
-app.add_middleware(RateLimitMiddleware, limit=60, window=60)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["GET"],
-    allow_headers=["*"],
-)
 
 
 def build_info():
@@ -51,6 +40,52 @@ def build_stats():
     }
 
 
+cache = TTLCache(ttl=1)
+history_store = StatsHistory()
+
+
+# collect a sample on startup and keep sampling in the background
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    history_store.add(await asyncio.to_thread(build_stats))
+
+    async def sample_loop():
+        while True:
+            await asyncio.sleep(SAMPLE_INTERVAL)
+            history_store.add(await asyncio.to_thread(build_stats))
+
+    task = asyncio.create_task(sample_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(title="homelab-mon", lifespan=lifespan)
+
+
+# add before CORS so 429 responses still get CORS headers
+app.add_middleware(RateLimitMiddleware, limit=60, window=60)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
+
+
+def current_stats():
+    latest = history_store.latest()
+    return latest if latest is not None else build_stats()
+
+
+def history_payload():
+    return {"interval": SAMPLE_INTERVAL, "samples": history_store.samples()}
+
+
 # data that shouldn't change
 # call once when the page loads
 @app.get("/api/info")
@@ -62,4 +97,11 @@ def info():
 # call every few seconds
 @app.get("/api/stats")
 def stats():
-    return cache.get_or_set("stats", build_stats)
+    return cache.get_or_set("stats", current_stats)
+
+
+# history from before the page loaded
+# call once when the page loads
+@app.get("/api/history")
+def history():
+    return cache.get_or_set("history", history_payload)
