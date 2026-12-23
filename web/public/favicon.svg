@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Brass heartbeat trace on an ink rounded square, matching the site colours. -->
+  <rect width="64" height="64" rx="14" fill="#1c1917"/>
+  <polyline points="10,34 22,34 27,24 32,44 37,30 41,34 54,34" fill="none" stroke="#c9a96a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

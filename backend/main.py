@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 
 from collector import (
     get_capacity_info,
@@ -15,6 +16,7 @@ from collector import (
 )
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from history import SAMPLE_INTERVAL, StatsHistory
 from rate_limit import RateLimitMiddleware
 from ttl_cache import TTLCache
@@ -105,3 +107,10 @@ def stats():
 @app.get("/api/history")
 def history():
     return cache.get_or_set("history", history_payload)
+
+
+# serve the built frontend at / when it exists
+FRONTEND_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
+
+if FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="web")

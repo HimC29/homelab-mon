@@ -6,19 +6,19 @@
 
 **Live at [homelabmon.himc29.dev](https://homelabmon.himc29.dev)** — a small
 FastAPI backend that reports host system information and live stats collected
-with `psutil`. The API is live; the web dashboard at `/` is planned for later.
+with `psutil`, plus a React dashboard served at `/`.
 
 ## Using it
 
-The backend exposes two read-only `GET` endpoints:
+The backend exposes three read-only `GET` endpoints:
 
 - `GET /api/info` — static data, fetched once when the page loads
-- `GET /api/stats` — live data, intended to be polled every few seconds
+- `GET /api/stats` — live data, polled every 2 seconds by the dashboard
 - `GET /api/history` — recent compact samples for charts, fetched once when the
   page loads
 
-All return JSON and share a per-IP rate limit. Everything under `/` is
-reserved for the future frontend and returns `404` for now.
+All return JSON and share a per-IP rate limit. The dashboard itself is served
+at `/` from the built frontend.
 
 ## Features
 
@@ -41,6 +41,10 @@ reserved for the future frontend and returns `404` for now.
 - **Caching** — `/api/info`, `/api/stats`, and `/api/history` responses are
   cached for 1 second in memory, so concurrent clients share one collection
   pass instead of repeating disk scans and the CPU sample.
+- **Dashboard** — a single-page React app at `/` with a sticky host sidebar,
+  live CPU/memory/network readouts, storage usage bars, sensor readings, and
+  hand-rolled SVG sparklines seeded from `/api/history` with hover and keyboard
+  readouts. Polling pauses while the tab is hidden and resumes on return.
 - **Read-only and stateless** — no accounts, no database, and no persistent
   files; history, rate-limit, and cache state reset whenever the service
   restarts.
@@ -53,8 +57,9 @@ reserved for the future frontend and returns `404` for now.
 - **Backend:** FastAPI 0.168 + Uvicorn with `psutil`, managed by `uv`
   (`pyproject.toml` / `uv.lock`) and requiring Python 3.14+. CORS is open for
   `GET` requests only.
-- **Frontend:** planned under `web/` — it will be served at `/` from the same
-  origin as the API.
+- **Frontend:** React 19 + Vite 8 + Tailwind CSS v4 in `web/` (plain JSX,
+  Prettier with 4-space indent). Built assets in `web/dist` are served at `/`
+  from the same origin as the API.
 - **Data:** none — the app keeps only in-memory rate-limit buckets, a 1-second
   TTL response cache, and the last hour of stats history.
 
@@ -66,7 +71,7 @@ reserved for the future frontend and returns `404` for now.
 | `backend/rate_limit.py`  | Per-IP sliding-window rate limiter for `/api/*`           |
 | `backend/ttl_cache.py`   | In-memory TTL cache used by the endpoints                 |
 | `backend/pyproject.toml` | uv project settings, dependencies, and dev tools (`ruff`) |
-| `web/`                   | Future frontend (empty for now)                           |
+| `web/`                   | React dashboard (Vite + Tailwind CSS v4)                  |
 | `cli/`                   | Future CLI (empty for now)                                |
 | `docs/`                  | `deployment.md` guide                                     |
 
@@ -91,11 +96,31 @@ curl -s http://127.0.0.1:8001/api/history
 ```
 
 Lint with `uv run ruff check` (and `uv run ruff format --check`) from
-`backend/`. `/` returns `404` until the frontend exists.
+`backend/`.
+
+To work on the dashboard with hot reload, keep the backend running on port
+`8001` and start Vite in another terminal (it proxies `/api` to the backend):
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+`/` returns `404` in production only when `web/dist` has not been built yet.
 
 ## Building for production
 
-Run Uvicorn with the production dependencies from the uv-managed `.venv`:
+Build the frontend first; FastAPI mounts `web/dist` at `/` on startup if it
+exists, so build before starting (or restart) Uvicorn:
+
+```bash
+cd web
+npm install
+npm run build
+```
+
+Then run Uvicorn with the production dependencies from the uv-managed `.venv`:
 
 ```bash
 cd backend
@@ -120,6 +145,8 @@ systemd and tunnel setup.
 - Background sampler and `GET /api/history` for the last hour of compact
   2-second history points; `/api/stats` now serves the sampler's latest
   snapshot
+- React dashboard served at `/` with live stats, storage bars, sensor
+  readings, and hoverable SVG sparklines backed by `/api/history`
 
 ### v0.1.0
 
