@@ -1,0 +1,24 @@
+# Python & uv virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Local configs & environment secrets
+.env
+.env.*
+config.json
+
+# Future web frontend (Node / React / Vite)
+node_modules/
+dist/
+build/
+
+# Editors & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
