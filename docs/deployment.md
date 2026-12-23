@@ -14,6 +14,7 @@ Browser -> Cloudflare (HTTPS) -> cloudflared tunnel -> Uvicorn (127.0.0.1:8001) 
 - **Public access:** Cloudflare Tunnel (no port forwarding, home IP stays hidden)
 - **Routes:** `/api/info` (static data, fetched once) and `/api/stats` (live data, polled every few seconds); `/` is reserved for the web frontend and returns 404 until it is built
 - **Exposure:** public — no authentication yet; `/api/*` is limited to 60 requests/min per client IP (in-memory, resets on restart)
+- **Caching:** `/api/info` and `/api/stats` responses are cached in memory for 1 second
 
 ## 1. Prerequisites
 
@@ -58,6 +59,8 @@ Stop the test server with `Ctrl+C`.
 There is no `.env` or configuration file to create yet: no database, no secrets, and CORS is `GET`-only. `/` returns 404 until the frontend exists.
 
 Rate limiting is configured in `backend/rate_limit.py` (`DEFAULT_LIMIT = 60` requests per `DEFAULT_WINDOW = 60` seconds per client IP, applied to `/api/*`). The state is in memory, so limits reset whenever the service restarts.
+
+Response caching is configured in `backend/main.py` (`cache = TTLCache(ttl=1)`). Both `/api/info` and `/api/stats` reuse the previous response for 1 second, so concurrent clients share one collection pass. This state is also in memory.
 
 ## 3. systemd service for the app
 
@@ -138,7 +141,7 @@ sudo systemctl enable --now cloudflared
 systemctl status cloudflared --no-pager
 ```
 
-The hostname is public: anyone can reach `/api/info` and `/api/stats` (they expose system details, and each `/api/stats` call samples the CPU for ~100 ms). The app enforces a per-IP limit of 60 requests/min on `/api/*`; caching and/or Cloudflare Access / WAF rules are still possible follow-ups.
+The hostname is public: anyone can reach `/api/info` and `/api/stats` (they expose system details, and each uncached `/api/stats` computation samples the CPU for ~100 ms). The app enforces a per-IP limit of 60 requests/min on `/api/*` and caches responses for 1 second; Cloudflare Access / WAF rules are still possible follow-ups.
 
 ## 5. Updating
 
@@ -173,7 +176,8 @@ curl -s http://127.0.0.1:8001/api/stats
 | `404 Not Found` at `/`                    | Expected — frontend not built yet; test `/api/info` instead                  |
 | `429 Too Many Requests` on `/api/*`       | Client IP exceeded 60 requests/min; wait `Retry-After` or raise the constants in `backend/rate_limit.py` |
 | App won't start after reboot              | Check `journalctl -u homelab-mon` and `systemctl status homelab-mon`         |
-| `/api/stats` feels slow or spikes CPU     | Each call samples CPU for 100 ms; reduce poll rate or add caching            |
+| `/api/stats` feels slow or spikes CPU     | First call after the 1 s TTL samples CPU for ~100 ms; repeat calls are cached |
+| Repeated `/api/stats` data within 1 s     | Expected — responses are cached for 1 second                                 |
 | Temperature list is empty                 | Host has no readable sensors (expected on many machines/VMs)                 |
 
 ## 7. Never commit these
