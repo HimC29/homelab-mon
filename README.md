@@ -14,10 +14,11 @@ The backend exposes two read-only `GET` endpoints:
 
 - `GET /api/info` — static data, fetched once when the page loads
 - `GET /api/stats` — live data, intended to be polled every few seconds
+- `GET /api/history` — recent compact samples for charts, fetched once when the
+  page loads
 
-Both return JSON, are cached in memory for 1 second, and share a per-IP rate
-limit. Everything under `/` is reserved for the future frontend and returns
-`404` for now.
+All return JSON and share a per-IP rate limit. Everything under `/` is
+reserved for the future frontend and returns `404` for now.
 
 ## Features
 
@@ -33,11 +34,16 @@ limit. Everything under `/` is reserved for the future frontend and returns
   IP using an in-memory sliding window (`429` with `Retry-After` and
   `X-RateLimit-*` headers). Client IPs come from proxy headers, so it works
   correctly behind the Cloudflare Tunnel.
-- **Caching** — `/api/info` and `/api/stats` responses are cached for 1 second
-  in memory, so concurrent clients share one collection pass instead of
-  repeating disk scans and the CPU sample.
+- **History** — a background sampler records a compact point every 2 seconds
+  and keeps the last hour in memory (1,800 points). `/api/history` returns
+  `{ "interval": 2, "samples": [...] }` with timestamp, CPU, RAM, swap,
+  network bytes, load average, and max temperature per point.
+- **Caching** — `/api/info`, `/api/stats`, and `/api/history` responses are
+  cached for 1 second in memory, so concurrent clients share one collection
+  pass instead of repeating disk scans and the CPU sample.
 - **Read-only and stateless** — no accounts, no database, and no persistent
-  files; rate-limit and cache state reset whenever the service restarts.
+  files; history, rate-limit, and cache state reset whenever the service
+  restarts.
 - **Linux-aware collection** — reads the CPU model from `/proc/cpuinfo`,
   detects the distro via `platform.freedesktop_os_release()`, and tolerates
   hosts without readable temperature sensors.
@@ -49,13 +55,14 @@ limit. Everything under `/` is reserved for the future frontend and returns
   `GET` requests only.
 - **Frontend:** planned under `web/` — it will be served at `/` from the same
   origin as the API.
-- **Data:** none — the app keeps only in-memory rate-limit buckets and a
-  1-second TTL response cache.
+- **Data:** none — the app keeps only in-memory rate-limit buckets, a 1-second
+  TTL response cache, and the last hour of stats history.
 
 | File / Folder            | What's in it                                              |
 | ------------------------ | --------------------------------------------------------- |
-| `backend/main.py`        | FastAPI app, endpoints, CORS, rate-limit/cache wiring     |
+| `backend/main.py`        | FastAPI app, endpoints, lifespan sampler, middleware      |
 | `backend/collector.py`   | `psutil` / `platform` helpers for info and live stats     |
+| `backend/history.py`     | Background-sample ring buffer (last hour) and compact     |
 | `backend/rate_limit.py`  | Per-IP sliding-window rate limiter for `/api/*`           |
 | `backend/ttl_cache.py`   | In-memory TTL cache used by the endpoints                 |
 | `backend/pyproject.toml` | uv project settings, dependencies, and dev tools (`ruff`) |
@@ -80,6 +87,7 @@ uv run uvicorn main:app --host 127.0.0.1 --port 8001
 ```bash
 curl -s http://127.0.0.1:8001/api/info
 curl -s http://127.0.0.1:8001/api/stats
+curl -s http://127.0.0.1:8001/api/history
 ```
 
 Lint with `uv run ruff check` (and `uv run ruff format --check`) from
@@ -106,6 +114,12 @@ There is no `.env` to configure: limit/cache settings live at the top of
 systemd and tunnel setup.
 
 ## Changelog
+
+### Unreleased
+
+- Background sampler and `GET /api/history` for the last hour of compact
+  2-second history points; `/api/stats` now serves the sampler's latest
+  snapshot
 
 ### v0.1.0
 
