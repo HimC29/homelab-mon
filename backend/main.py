@@ -88,6 +88,12 @@ def history_payload():
     return {"interval": SAMPLE_INTERVAL, "samples": history_store.samples()}
 
 
+# lightweight check for uptime monitors and tunnels
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+
+
 # data that shouldn't change
 # call once when the page loads
 @app.get("/api/info")

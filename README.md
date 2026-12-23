@@ -10,8 +10,9 @@ with `psutil`, plus a React dashboard served at `/`.
 
 ## Using it
 
-The backend exposes three read-only `GET` endpoints:
+The backend exposes four read-only `GET` endpoints:
 
+- `GET /api/health` — lightweight health check returning `{ "status": "ok" }`
 - `GET /api/info` — static data, fetched once when the page loads
 - `GET /api/stats` — live data, polled every 2 seconds by the dashboard
 - `GET /api/history` — recent compact samples for charts, fetched once when the
@@ -138,6 +139,10 @@ There is no `.env` to configure: limit/cache settings live at the top of
 systemd and tunnel setup.
 
 ## Changelog
+
+### Unreleased
+
+- Added `GET /api/health` returning `{ "status": "ok" }` for uptime checks
 
 ### v1.0.0
 
